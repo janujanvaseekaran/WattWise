@@ -26,6 +26,13 @@ npm run dev     # http://localhost:3000
 The HUD shows the connected pad. Touch controls appear automatically on coarse-pointer
 devices.
 
+**Connect phone** (title screen or HUD) opens a pairing panel with a QR code. Scan it and the
+phone becomes a wireless controller: a D-pad plus **Rewind**, **Interact** and **Dash**. The
+phone page posts its pad state to a tiny in-memory relay on the dev server (`/__phone/*`),
+which pushes it to the running game over Server-Sent Events, so no backend or third-party
+service is involved. Closing the panel keeps the link; releasing the pad, locking the phone
+or dropping the connection releases every held direction.
+
 **Watch 30s demo** on the title screen runs the real game with a scripted engineer: it walks
 to Plate A, rewinds, lets the echo hold the plate while the present self takes Plate B, opens
 the gate and walks out — the full temporal-cooperation loop in about fifteen seconds.
@@ -72,6 +79,7 @@ The simulation is a genuine object-oriented engine, not a single update function
 | `HintSystem` | contextual advisory from live simulation state |
 | `DemoDirector` | 30-second scripted showcase using the real controls |
 | `GamepadInput` | native Gamepad API bridge (PS5 / Xbox) |
+| `PhoneController` | wireless phone pad over the dev-server relay |
 | `DevVision` | diagnostic render overlay |
 | `InteractiveObject` | activation state + interaction contract |
 | `PressurePlate` | reports occupancy from any temporal actor |

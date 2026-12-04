@@ -1,4 +1,5 @@
 import TimelineBar from './TimelineBar.jsx';
+import ConnectPhone from './ConnectPhone.jsx';
 import { formatTime } from '../game/math.js';
 
 function Meter({ label, value, pct, variant, low }) {
@@ -23,7 +24,7 @@ function Meter({ label, value, pct, variant, low }) {
  * In-game HUD: objectives, integrity, echoes, timeline and controls.
  * Pure presentation — it never mutates the engine, only reads the snapshot.
  */
-export function Hud({ snapshot, visible, onToggleDevVision }) {
+export function Hud({ snapshot, visible, engineRef, onToggleDevVision }) {
   const {
     sector,
     levelName,
@@ -70,6 +71,7 @@ export function Hud({ snapshot, visible, onToggleDevVision }) {
             <span className="hud__chip-dot" />
             {gamepad.connected ? gamepad.label : 'NO PAD'}
           </span>
+          <ConnectPhone engineRef={engineRef} />
           <button
             type="button"
             className={`hud__chip hud__chip--btn${devVision ? ' is-on' : ''}`}

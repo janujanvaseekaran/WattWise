@@ -8,6 +8,7 @@ import {
 } from './constants.js';
 import { Input } from './input/Input.js';
 import { GamepadInput } from './input/GamepadInput.js';
+import { PhoneController } from './input/PhoneController.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { LevelManager } from './LevelManager.js';
 import { TimeController } from './TimeController.js';
@@ -50,6 +51,7 @@ export const EMPTY_SNAPSHOT = {
   demo: { active: false, caption: '', elapsed: 0, total: 30, progress: 0 },
   demoComplete: false,
   gamepad: { connected: false, label: '', kind: '' },
+  phone: { linked: false, session: '' },
   drones: [],
 };
 
@@ -77,6 +79,7 @@ export class GameEngine {
     this.hints = new HintSystem();
     this.input = new Input();
     this.gamepad = new GamepadInput();
+    this.phone = new PhoneController();
     this.demo = new DemoDirector(this);
     this.renderer = new Renderer(canvas, this.level);
 
@@ -150,6 +153,7 @@ export class GameEngine {
     if (this.frameId !== null) cancelAnimationFrame(this.frameId);
     this.frameId = null;
     this.demo.cancel();
+    this.phone.disconnect();
     this.input.detach();
     if (this.resizeObserver) this.resizeObserver.disconnect();
     this.resizeObserver = null;
@@ -174,6 +178,7 @@ export class GameEngine {
 
     this.elapsed += dt;
     this.gamepad.poll(this.input);
+    this.phone.poll(this.input);
     this.update(dt);
     this.renderer.render(this);
     this.input.endFrame();
@@ -646,6 +651,7 @@ export class GameEngine {
       },
       demoComplete: this.demoComplete,
       gamepad: this.gamepad.status(),
+      phone: this.phone.status(),
       drones: level.drones.map((drone) => ({
         id: drone.id,
         state: drone.state,

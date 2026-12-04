@@ -42,13 +42,20 @@ export default function App() {
           <span className="hud-frame__scan" />
         </div>
 
-        <Hud snapshot={snapshot} visible={showHud} onToggleDevVision={toggleDevVision} />
+        <Hud
+          snapshot={snapshot}
+          visible={showHud}
+          engineRef={engineRef}
+          onToggleDevVision={toggleDevVision}
+        />
         {showHud && !demoActive && <TutorialToast toast={snapshot.toast} />}
         {showHud && !demoActive && <TouchControls engineRef={engineRef} />}
         {showHud && <DemoOverlay demo={snapshot.demo} onSkip={skipDemo} />}
         {showHud && snapshot.devVision && <DevVisionPanel snapshot={snapshot} />}
 
-        {phase === PHASE.TITLE && <TitleScreen onStart={start} onDemo={startDemo} />}
+        {phase === PHASE.TITLE && (
+          <TitleScreen onStart={start} onDemo={startDemo} engineRef={engineRef} />
+        )}
 
         {phase === PHASE.PAUSED && (
           <PauseOverlay stats={snapshot.stats} onResume={resume} onRestart={restart} onMenu={menu} />

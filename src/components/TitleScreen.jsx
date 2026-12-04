@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ConnectPhone from './ConnectPhone.jsx';
 
 const ENGINE_CLASSES = [
   ['GameEngine', 'fixed-step loop · orchestration'],
@@ -35,7 +36,7 @@ const CONTROLS = [
 
 const EMBERS = Array.from({ length: 16 }, (_, i) => i);
 
-export function TitleScreen({ onStart, onDemo }) {
+export function TitleScreen({ onStart, onDemo, engineRef }) {
   const [showEngine, setShowEngine] = useState(false);
 
   return (
@@ -129,6 +130,7 @@ export function TitleScreen({ onStart, onDemo }) {
           <button type="button" className="btn btn--ghost" onClick={onDemo}>
             Watch 30s demo
           </button>
+          <ConnectPhone engineRef={engineRef} variant="ghost" />
           <button
             type="button"
             className="btn btn--ghost"
