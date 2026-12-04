@@ -1,0 +1,123 @@
+import { useState } from 'react';
+
+const ENGINE_CLASSES = [
+  ['GameEngine', 'fixed-step loop · orchestration'],
+  ['Entity', 'abstract world object'],
+  ['Player', 'movement · dash · vitals'],
+  ['TemporalClone', 'replays a frozen timeline'],
+  ['Enemy', 'shared perception + damage'],
+  ['SecurityDrone', 'patrol · detect · chase'],
+  ['InteractiveObject', 'activation contract'],
+  ['PressurePlate', 'occupancy sensor'],
+  ['Door', 'latched containment gate'],
+  ['EnergyCore', 'optional reactor boost'],
+  ['Reactor', 'level state meter'],
+  ['TimeController', 'recording archive + budget'],
+  ['CollisionSystem', 'AABB vs tile grid'],
+  ['LevelManager', 'world composition'],
+  ['ParticleSystem', 'pooled additive effects'],
+];
+
+const CONTROLS = [
+  ['WASD', 'Move'],
+  ['Q', 'Rewind'],
+  ['E', 'Interact'],
+  ['Shift', 'Dash'],
+  ['R', 'Restart'],
+  ['Esc', 'Pause'],
+];
+
+export function TitleScreen({ onStart }) {
+  const [showEngine, setShowEngine] = useState(false);
+
+  return (
+    <div className="overlay">
+      <div className="overlay__inner">
+        <div>
+          <div className="title-sub">Temporal Containment Protocol</div>
+          <h1 className="title-mark">
+            PARA<span>DOX</span>
+          </h1>
+          <div className="title-sub" style={{ marginTop: '0.35em' }}>
+            The Last Timeline
+          </div>
+        </div>
+
+        <p className="tagline">
+          <b>One player. Multiple timelines. One chance to save humanity.</b> The reactor is
+          failing and the containment gate is sealed. Rewind time, leave echoes of yourself
+          behind, and hold every plate at once.
+        </p>
+
+        <div className="rules">
+          <div className="rule">
+            <span className="rule__n">01 / REWIND</span>
+            <span className="rule__t">Fold the timeline</span>
+            <span className="rule__d">
+              Press Q to restore the chamber and return to the start. The run you just made
+              is archived.
+            </span>
+          </div>
+          <div className="rule">
+            <span className="rule__n">02 / ECHO</span>
+            <span className="rule__t">Clone yourself</span>
+            <span className="rule__d">
+              Every archive replays as a violet hologram that repeats your exact path, then
+              holds its final position.
+            </span>
+          </div>
+          <div className="rule">
+            <span className="rule__n">03 / COOPERATE</span>
+            <span className="rule__t">Solve as a crew</span>
+            <span className="rule__d">
+              Two plates must be active at the same instant. One of you can only ever be in
+              one place — unless there are two of you.
+            </span>
+          </div>
+        </div>
+
+        <div className="control-grid">
+          {CONTROLS.map(([key, label]) => (
+            <div className="control" key={key}>
+              <kbd>{key}</kbd>
+              <span>{label}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="actions">
+          <button type="button" className="btn btn--primary" onClick={onStart}>
+            Initiate sequence
+          </button>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            onClick={() => setShowEngine((value) => !value)}
+            aria-expanded={showEngine}
+          >
+            {showEngine ? 'Hide engine' : 'Engine architecture'}
+          </button>
+          <span className="eyebrow">Level 01 · Reactor Chamber</span>
+        </div>
+
+        {showEngine && (
+          <div className="panel">
+            <div className="eyebrow" style={{ marginBottom: '0.6em' }}>
+              15 object-oriented classes · inheritance · composition · polymorphism
+            </div>
+            <div className="sheet">
+              {ENGINE_CLASSES.map(([name, role]) => (
+                <div className="sheet__row" key={name}>
+                  <span className="sheet__name">{name}</span>
+                  <span className="sheet__role">{role}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default TitleScreen;
