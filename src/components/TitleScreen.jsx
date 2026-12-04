@@ -14,6 +14,11 @@ const ENGINE_CLASSES = [
   ['Reactor', 'level state meter'],
   ['TimeController', 'recording archive + budget'],
   ['CollisionSystem', 'AABB vs tile grid'],
+  ['Pathfinder', 'A* grid search + smoothing'],
+  ['HintSystem', 'contextual advisory'],
+  ['DemoDirector', '30-second showcase bot'],
+  ['GamepadInput', 'native controller bridge'],
+  ['DevVision', 'live diagnostics overlay'],
   ['LevelManager', 'world composition'],
   ['ParticleSystem', 'pooled additive effects'],
 ];
@@ -23,13 +28,14 @@ const CONTROLS = [
   ['Q', 'Rewind'],
   ['E', 'Interact'],
   ['Shift', 'Dash'],
-  ['R', 'Restart'],
+  ['V', 'Dev Vision'],
   ['Esc', 'Pause'],
+  ['🎮', 'PS5 / Xbox'],
 ];
 
 const EMBERS = Array.from({ length: 16 }, (_, i) => i);
 
-export function TitleScreen({ onStart }) {
+export function TitleScreen({ onStart, onDemo }) {
   const [showEngine, setShowEngine] = useState(false);
 
   return (
@@ -101,7 +107,7 @@ export function TitleScreen({ onStart }) {
             <span className="rule__n">03 / COOPERATE</span>
             <span className="rule__t">Solve as a crew</span>
             <span className="rule__d">
-              Two plates must be active at the same instant. One of you can only ever be in
+              Every plate must be active at the same instant. One of you can only ever be in
               one place — unless there are two of you.
             </span>
           </div>
@@ -120,6 +126,9 @@ export function TitleScreen({ onStart }) {
           <button type="button" className="btn btn--primary btn--launch" onClick={onStart}>
             Initiate sequence
           </button>
+          <button type="button" className="btn btn--ghost" onClick={onDemo}>
+            Watch 30s demo
+          </button>
           <button
             type="button"
             className="btn btn--ghost"
@@ -128,16 +137,16 @@ export function TitleScreen({ onStart }) {
           >
             {showEngine ? 'Hide engine' : 'Engine architecture'}
           </button>
-          <span className="eyebrow">Level 01 · Reactor Chamber</span>
+          <span className="eyebrow">Levels 01–02 · Reactor Chamber → Coolant Spine</span>
         </div>
         <div className="title-hint">
-          <kbd>Enter</kbd> to begin · headphones recommended
+          <kbd>Enter</kbd> to begin · PS5 and Xbox controllers supported · headphones recommended
         </div>
 
         {showEngine && (
           <div className="panel">
             <div className="eyebrow" style={{ marginBottom: '0.6em' }}>
-              15 object-oriented classes · inheritance · composition · polymorphism
+              {ENGINE_CLASSES.length} object-oriented classes · inheritance · composition · polymorphism
             </div>
             <div className="sheet">
               {ENGINE_CLASSES.map(([name, role]) => (

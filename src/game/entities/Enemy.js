@@ -36,7 +36,12 @@ export class Enemy extends Entity {
 
   steer(dt, ctx) {
     const { collision } = ctx;
-    const speed = this.state === 'alert' ? this.baseSpeed * 1.35 : this.baseSpeed;
+    const speed =
+      this.state === 'chase' || this.state === 'alert'
+        ? this.baseSpeed * 1.35
+        : this.state === 'return'
+          ? this.baseSpeed * 1.12
+          : this.baseSpeed;
     const dx = (this.targetX ?? this.x) - this.x;
     const dy = (this.targetY ?? this.y) - this.y;
     const len = Math.hypot(dx, dy);
@@ -56,6 +61,7 @@ export class Enemy extends Entity {
   tryDamage(dt, ctx) {
     const player = ctx.level.player;
     if (!player || player.health <= 0) return;
+    if (ctx.engine && ctx.engine.demoActive) return; // the demo is a safe showcase
     if (!this.intersects(player)) return;
     if (player.invuln > 0) return;
     player.health = clamp(player.health - this.damage, 0, player.maxHealth);

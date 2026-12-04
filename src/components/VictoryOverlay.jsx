@@ -2,7 +2,26 @@ import { formatTime } from '../game/math.js';
 
 const SPARKS = Array.from({ length: 18 }, (_, i) => i);
 
-export function VictoryOverlay({ stats, onRestart, onMenu }) {
+export function VictoryOverlay({
+  stats,
+  coresTotal = 3,
+  levelIndex = 0,
+  levelTotal = 2,
+  hasNext = false,
+  demoComplete = false,
+  onRestart,
+  onNext,
+  onMenu,
+}) {
+  const campaignComplete = !hasNext && !demoComplete;
+  const eyebrow = demoComplete
+    ? 'Quick demo complete · temporal loop proven'
+    : campaignComplete
+      ? 'Final sector stable · humanity has a timeline'
+      : `Sector ${String(levelIndex + 1).padStart(2, '0')} stable · next sector exposed`;
+
+  const title = campaignComplete ? 'CAMPAIGN COMPLETE' : 'REACTOR STABILISED';
+
   return (
     <div className="overlay overlay--victory">
       <div className="victory-fx" aria-hidden="true">
@@ -26,15 +45,17 @@ export function VictoryOverlay({ stats, onRestart, onMenu }) {
 
       <div className="overlay__inner overlay__inner--victory">
         <div className="eyebrow" style={{ color: 'var(--emerald)' }}>
-          Containment restored · timeline stable
+          {eyebrow}
         </div>
-        <h2 className="overlay__title overlay__title--win" data-text="REACTOR STABILISED">
-          REACTOR STABILISED
+        <h2 className="overlay__title overlay__title--win" data-text={title}>
+          {title}
         </h2>
         <p className="overlay__lede">
-          Both plates held. The gate opened. You did not stabilise the reactor alone — you did
-          it with {stats.echoes} {stats.echoes === 1 ? 'echo' : 'echoes'} of yourself, each one
-          repeating a decision you had already made.
+          {demoComplete
+            ? 'That was the real game, played by a scripted engineer: one plate, one rewind, one echo holding the past while the present finished the circuit.'
+            : `Every plate held at once. You did not stabilise the reactor alone — you did it with ${stats.echoes} ${
+                stats.echoes === 1 ? 'echo' : 'echoes'
+              } of yourself, each one repeating a decision you had already made.`}
         </p>
 
         <div className="stats">
@@ -52,18 +73,34 @@ export function VictoryOverlay({ stats, onRestart, onMenu }) {
           </div>
           <div className="stat">
             <span className="stat__k">Cores</span>
-            <span className="stat__v">{stats.cores}/3</span>
+            <span className="stat__v">
+              {stats.cores}/{coresTotal}
+            </span>
           </div>
         </div>
 
         <div className="actions">
-          <button type="button" className="btn btn--primary" onClick={onRestart}>
-            Replay level
-          </button>
+          {hasNext && !demoComplete && (
+            <button type="button" className="btn btn--primary" onClick={onNext}>
+              Next sector →
+            </button>
+          )}
+          {demoComplete && (
+            <button type="button" className="btn btn--primary" onClick={onRestart}>
+              Play it yourself
+            </button>
+          )}
+          {!demoComplete && (
+            <button type="button" className={`btn ${hasNext ? 'btn--ghost' : 'btn--primary'}`} onClick={onRestart}>
+              Replay level
+            </button>
+          )}
           <button type="button" className="btn btn--ghost" onClick={onMenu}>
             Main menu
           </button>
-          <span className="eyebrow">Sector 01 · containment restored</span>
+          <span className="eyebrow">
+            Sector {String(levelIndex + 1).padStart(2, '0')} / {String(levelTotal).padStart(2, '0')}
+          </span>
         </div>
       </div>
     </div>

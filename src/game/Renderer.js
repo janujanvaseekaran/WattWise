@@ -4,6 +4,7 @@ import { Camera } from './render/Camera.js';
 import { Environment } from './render/Environment.js';
 import { Atmosphere } from './render/Atmosphere.js';
 import { PostFX } from './render/PostFX.js';
+import { DevVision } from './render/DevVision.js';
 
 /**
  * Canvas renderer — composition root for everything visual.
@@ -27,6 +28,7 @@ export class Renderer {
     this.environment = new Environment(level);
     this.atmosphere = new Atmosphere(level);
     this.post = new PostFX();
+    this.devVision = new DevVision();
     this.lastWidth = 0;
     this.lastHeight = 0;
     this.lastTime = 0;
@@ -50,6 +52,14 @@ export class Renderer {
       this.camera.resize(width, height);
       this.post.resize(this.ctx, width, height);
     }
+  }
+
+  /** Swap the level without rebuilding the canvas, camera or post stack. */
+  setLevel(level) {
+    this.level = level;
+    this.environment = new Environment(level);
+    this.trail = [];
+    this.camera.reset();
   }
 
   /* ------------------------------------------------------------- trails */
@@ -174,7 +184,13 @@ export class Renderer {
   drawHint(ctx, time, hint) {
     if (!hint) return;
     const color =
-      hint.kind === 'echo' ? PALETTE.violet : hint.kind === 'exit' ? PALETTE.emerald : PALETTE.amber;
+      hint.kind === 'echo'
+        ? PALETTE.violet
+        : hint.kind === 'exit'
+          ? PALETTE.emerald
+          : hint.kind === 'threat'
+            ? PALETTE.crimson
+            : PALETTE.amber;
     const bob = Math.sin(time * 2.8) * 5;
     const x = hint.x;
     const y = hint.y + bob - 40;
@@ -250,6 +266,7 @@ export class Renderer {
     }
 
     this.drawHint(ctx, time, engine.hint);
+    if (engine.devVision) this.devVision.draw(ctx, engine);
     engine.particles.draw(ctx);
     this.atmosphere.drawWorld(ctx, time);
     this.post.renderWorldWarp(ctx, engine, time);

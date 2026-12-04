@@ -7,19 +7,26 @@ import {
   WORLD,
 } from './constants.js';
 import { Input } from './input/Input.js';
+import { GamepadInput } from './input/GamepadInput.js';
 import { CollisionSystem } from './CollisionSystem.js';
 import { LevelManager } from './LevelManager.js';
 import { TimeController } from './TimeController.js';
 import { ParticleSystem } from './ParticleSystem.js';
 import { Renderer } from './Renderer.js';
+import { Pathfinder } from './ai/Pathfinder.js';
+import { HintSystem } from './HintSystem.js';
+import { DemoDirector } from './DemoDirector.js';
 import { TemporalClone } from './entities/TemporalClone.js';
-import { LEVEL_01 } from './levels/level01.js';
+import { LEVELS } from './levels/index.js';
 import { clamp } from './math.js';
 
 export const EMPTY_SNAPSHOT = {
   phase: PHASE.TITLE,
-  levelName: LEVEL_01.name,
-  sector: LEVEL_01.sector,
+  levelName: LEVELS[0].name,
+  levelIndex: 0,
+  levelTotal: LEVELS.length,
+  hasNextLevel: LEVELS.length > 1,
+  sector: LEVELS[0].sector,
   health: 100,
   maxHealth: 100,
   clones: 0,
@@ -27,16 +34,23 @@ export const EMPTY_SNAPSHOT = {
   segments: [],
   recordingFrames: 0,
   recordingSeconds: 0,
-  stability: LEVEL_01.reactor.initialStability,
+  stability: LEVELS[0].reactor.initialStability,
   doorOpen: false,
   plates: [],
+  platesTotal: LEVELS[0].plates.length,
   coresCollected: 0,
-  coresTotal: LEVEL_01.cores.length,
+  coresTotal: LEVELS[0].cores.length,
   toast: null,
   stats: { time: 0, rewinds: 0, echoes: 0, cores: 0 },
   dashCharge: 1,
   canRewind: false,
   blockReason: '',
+  advisory: null,
+  devVision: false,
+  demo: { active: false, caption: '', elapsed: 0, total: 30, progress: 0 },
+  demoComplete: false,
+  gamepad: { connected: false, label: '', kind: '' },
+  drones: [],
 };
 
 /**
@@ -54,11 +68,16 @@ export class GameEngine {
     this.canvas = canvas;
     this.onSnapshot = typeof onSnapshot === 'function' ? onSnapshot : () => {};
 
-    this.level = new LevelManager(LEVEL_01);
+    this.levelIndex = 0;
+    this.level = new LevelManager(LEVELS[0]);
     this.time = new TimeController({ maxClones: MAX_CLONES });
     this.particles = new ParticleSystem();
     this.collision = new CollisionSystem(this.level);
+    this.pathfinder = new Pathfinder(this.level);
+    this.hints = new HintSystem();
     this.input = new Input();
+    this.gamepad = new GamepadInput();
+    this.demo = new DemoDirector(this);
     this.renderer = new Renderer(canvas, this.level);
 
     this.phase = PHASE.TITLE;
@@ -78,6 +97,10 @@ export class GameEngine {
     this.frameId = null;
     this.destroyed = false;
     this.hint = null;
+    this.advisory = null;
+    this.idleTime = 0;
+    this.devVision = false;
+    this.demoComplete = false;
 
     this.toast = { text: '', tone: 'info', until: 0 };
     this.stats = { rewinds: 0, echoes: 0, cores: 0 };
@@ -88,6 +111,7 @@ export class GameEngine {
       collision: this.collision,
       particles: this.particles,
       level: this.level,
+      pathfinder: this.pathfinder,
       engine: this,
       emit: (type, payload) => this.emit(type, payload),
     };
@@ -104,6 +128,14 @@ export class GameEngine {
     this.publish();
   }
 
+  get demoActive() {
+    return this.demo.active;
+  }
+
+  get hasNextLevel() {
+    return this.levelIndex < LEVELS.length - 1;
+  }
+
   /* --------------------------------------------------------------- loop */
 
   start() {
@@ -117,6 +149,7 @@ export class GameEngine {
     this.destroyed = true;
     if (this.frameId !== null) cancelAnimationFrame(this.frameId);
     this.frameId = null;
+    this.demo.cancel();
     this.input.detach();
     if (this.resizeObserver) this.resizeObserver.disconnect();
     this.resizeObserver = null;
@@ -140,21 +173,33 @@ export class GameEngine {
     dt = Math.min(dt, 0.1); // clamp: tab switches must never teleport the player
 
     this.elapsed += dt;
+    this.gamepad.poll(this.input);
     this.update(dt);
     this.renderer.render(this);
     this.input.endFrame();
   }
 
   update(dt) {
-    if (this.input.consume('pause')) this.togglePause();
-    if (this.input.consume('restart') && this.phase !== PHASE.TITLE) this.startLevel();
+    if (this.input.consume('devvision')) this.toggleDevVision();
 
-    if (this.phase === PHASE.TITLE && this.input.consume('confirm')) this.startLevel();
-    else if (this.phase === PHASE.VICTORY && this.input.consume('confirm')) this.startLevel();
+    if (this.demo.active) {
+      // The demo owns the controls; ESC hands the game back to the player.
+      if (this.input.consume('pause')) {
+        this.abortDemo();
+        return;
+      }
+      this.demo.update(dt);
+    } else {
+      if (this.input.consume('pause')) this.togglePause();
+      if (this.input.consume('restart') && this.phase !== PHASE.TITLE) this.startLevel();
+
+      if (this.phase === PHASE.TITLE && this.input.consume('confirm')) this.startLevel();
+      else if (this.phase === PHASE.VICTORY && this.input.consume('confirm')) this.startLevel();
+
+      if (this.phase === PHASE.PLAYING && this.input.consume('rewind')) this.rewind();
+    }
 
     if (this.phase === PHASE.PLAYING) {
-      if (this.input.consume('rewind')) this.rewind();
-
       this.accumulator += dt;
       let guard = 0;
       while (this.accumulator >= FIXED_DT && guard < 5) {
@@ -204,10 +249,12 @@ export class GameEngine {
     // the live timeline is recorded one frame per fixed step
     this.time.record(level.player);
 
-    if (this.input.consume('interact')) this.tryInteract();
+    if (!this.demoActive && this.input.consume('interact')) this.tryInteract();
+
+    this.idleTime = level.player.moving ? 0 : this.idleTime + dt;
 
     this.evaluatePuzzle();
-    this.hint = this.computeHint();
+    this.hints.update(dt, this);
     this.checkExit();
 
     if (level.player.health <= 0) this.defeat();
@@ -217,7 +264,7 @@ export class GameEngine {
     const level = this.level;
     if (!level.door.open && level.allPlatesPressed) {
       level.door.unlock(this.ctx);
-      this.showToast('Both plates energised — containment gate unlocked.', 'success', 4.2);
+      this.showToast('Every plate energised — containment gate unlocked.', 'success', 4.2);
     }
 
     if (!level.door.open && level.clones.length > 0 && !this.flags.waitingHint) {
@@ -238,22 +285,6 @@ export class GameEngine {
   tryInteract() {
     const core = this.level.coreInRange();
     if (core) core.interact(this.ctx);
-  }
-
-  computeHint() {
-    const level = this.level;
-    if (level.door.open) {
-      const z = level.exitZone;
-      return { x: z.x + z.w / 2, y: z.y + z.h / 2, kind: 'exit' };
-    }
-    const [plateA, plateB] = level.plates;
-    if (level.clones.length > 0) {
-      if (plateB && !plateB.pressed) return { x: plateB.x, y: plateB.y, kind: 'plate' };
-      return null;
-    }
-    if (plateA && !plateA.pressed) return { x: plateA.x, y: plateA.y, kind: 'plate' };
-    if (plateA) return { x: plateA.x, y: plateA.y, kind: 'echo' };
-    return null;
   }
 
   /* ------------------------------------------------------------ rewind */
@@ -329,15 +360,31 @@ export class GameEngine {
     this.flash = 0.32;
     this.flashColor = '#c9b6ff';
     this.shake = 13;
-    this.hint = this.computeHint();
+    this.hints.timer = 0;
+    this.hints.update(0, this);
     this.showToast('Echo deployed — your past self replays the recording.', 'echo', 4);
     this.emit('rewind:success');
     this.publish();
   }
 
-  /* ------------------------------------------------------ phase changes */
+  /* ------------------------------------------------------ level control */
 
-  startLevel() {
+  loadLevel(index) {
+    const safe = Math.max(0, Math.min(LEVELS.length - 1, index));
+    this.levelIndex = safe;
+    this.level = new LevelManager(LEVELS[safe]);
+    this.collision = new CollisionSystem(this.level);
+    this.pathfinder = new Pathfinder(this.level);
+    this.renderer.setLevel(this.level);
+    this.ctx.level = this.level;
+    this.ctx.collision = this.collision;
+    this.ctx.pathfinder = this.pathfinder;
+  }
+
+  startLevel(index = this.levelIndex) {
+    this.demo.cancel();
+    this.demoComplete = false;
+    this.loadLevel(index);
     this.time.reset();
     this.level.resetWorld();
     this.level.clones = [];
@@ -352,14 +399,50 @@ export class GameEngine {
     this.rewindWave = 0;
     this.victoryWave = 0;
     this.cinematic = 1;
+    this.idleTime = 0;
+    this.hint = null;
+    this.advisory = null;
+    this.hints.reset();
     this.phase = PHASE.PLAYING;
-    this.hint = this.computeHint();
-    this.showToast('Move with WASD or the arrow keys — reach PLATE A.', 'info', 5);
+    this.showToast(
+      this.level.plates.length > 2
+        ? 'Three plates this time — expect to rewind twice.'
+        : 'Move with WASD or the arrow keys — reach PLATE A.',
+      'info',
+      5,
+    );
     this.publish();
+  }
+
+  nextLevel() {
+    if (!this.hasNextLevel) {
+      this.toTitle();
+      return;
+    }
+    this.startLevel(this.levelIndex + 1);
+  }
+
+  startDemo() {
+    this.startLevel(0);
+    this.demoComplete = false;
+    this.demo.begin();
+    this.showToast('QUICK DEMO · 30 seconds of temporal cooperation.', 'echo', 4);
+    this.publish();
+  }
+
+  abortDemo() {
+    this.demo.cancel();
+    this.demoComplete = false;
+    this.toTitle();
   }
 
   restart() {
     this.startLevel();
+  }
+
+  toggleDevVision() {
+    this.devVision = !this.devVision;
+    this.publish();
   }
 
   togglePause() {
@@ -381,12 +464,17 @@ export class GameEngine {
   }
 
   toTitle() {
+    this.demo.cancel();
+    this.demoComplete = false;
     this.time.reset();
     this.level.resetWorld();
     this.level.clones = [];
     this.particles.clear();
     this.shake = 0;
     this.flash = 0;
+    this.hint = null;
+    this.advisory = null;
+    this.hints.reset();
     this.phase = PHASE.TITLE;
     this.publish();
   }
@@ -394,6 +482,10 @@ export class GameEngine {
   victory() {
     if (this.phase !== PHASE.PLAYING) return;
     this.phase = PHASE.VICTORY;
+    if (this.demo.active) {
+      this.demo.complete();
+      this.demoComplete = true;
+    }
     this.level.reactor.setStability(100);
     const z = this.level.exitZone;
     this.particles.burst(z.x + z.w / 2, z.y + z.h / 2, 90, {
@@ -474,6 +566,11 @@ export class GameEngine {
         this.shake = Math.max(this.shake, 9);
         this.flash = Math.max(this.flash, 0.14);
         this.flashColor = '#ff3355';
+        this.gamepad.pulse(0.7, 0.9, 200);
+        break;
+
+      case 'rewind:success':
+        this.gamepad.pulse(0.3, 0.6, 140);
         break;
 
       case 'core:collect':
@@ -488,6 +585,7 @@ export class GameEngine {
         this.shake = Math.max(this.shake, 12);
         this.flash = Math.max(this.flash, 0.22);
         this.flashColor = '#c9ffe8';
+        this.gamepad.pulse(0.5, 0.8, 240);
         break;
 
       default:
@@ -507,6 +605,9 @@ export class GameEngine {
     this.onSnapshot({
       phase: this.phase,
       levelName: level.name,
+      levelIndex: this.levelIndex,
+      levelTotal: LEVELS.length,
+      hasNextLevel: this.hasNextLevel,
       sector: level.sector,
       health: Math.round(level.player.health),
       maxHealth: level.player.maxHealth,
@@ -521,6 +622,7 @@ export class GameEngine {
       stability: Math.round(level.reactor.displayStability),
       doorOpen: level.door.open,
       plates: level.plates.map((p) => ({ id: p.plateId, label: p.label, pressed: p.pressed })),
+      platesTotal: level.plates.length,
       coresCollected: level.collectedCores,
       coresTotal: level.cores.length,
       toast: this.toast.text ? { text: this.toast.text, tone: this.toast.tone } : null,
@@ -533,6 +635,23 @@ export class GameEngine {
       dashCharge: clamp(level.player.dashCharge, 0, 1),
       canRewind: time.canRewind,
       blockReason: time.blockReason,
+      advisory: this.advisory,
+      devVision: this.devVision,
+      demo: {
+        active: this.demo.active,
+        caption: this.demo.caption,
+        elapsed: this.demo.t,
+        total: this.demo.total,
+        progress: this.demo.progress,
+      },
+      demoComplete: this.demoComplete,
+      gamepad: this.gamepad.status(),
+      drones: level.drones.map((drone) => ({
+        id: drone.id,
+        state: drone.state,
+        path: drone.pathLength,
+        detect: drone.detectRadius,
+      })),
     });
   }
 }

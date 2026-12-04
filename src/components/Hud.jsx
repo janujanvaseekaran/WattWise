@@ -23,10 +23,12 @@ function Meter({ label, value, pct, variant, low }) {
  * In-game HUD: objectives, integrity, echoes, timeline and controls.
  * Pure presentation — it never mutates the engine, only reads the snapshot.
  */
-export function Hud({ snapshot, visible }) {
+export function Hud({ snapshot, visible, onToggleDevVision }) {
   const {
     sector,
     levelName,
+    levelIndex,
+    levelTotal,
     health,
     maxHealth,
     clones,
@@ -37,10 +39,14 @@ export function Hud({ snapshot, visible }) {
     stability,
     doorOpen,
     plates,
+    platesTotal,
     coresCollected,
     coresTotal,
     dashCharge,
     stats,
+    advisory,
+    devVision,
+    gamepad,
   } = snapshot;
 
   const platesHeld = plates.filter((p) => p.pressed).length;
@@ -56,7 +62,24 @@ export function Hud({ snapshot, visible }) {
           {levelName}
           <em>// TEMPORAL HARNESS ONLINE</em>
         </span>
-        <span className="hud__top-clock">T+{formatTime(stats.time)}</span>
+        <span className="hud__top-right">
+          <span className="hud__top-tag hud__top-tag--dim">
+            LVL {levelIndex + 1}/{levelTotal}
+          </span>
+          <span className={`hud__chip${gamepad.connected ? ' hud__chip--live' : ''}`}>
+            <span className="hud__chip-dot" />
+            {gamepad.connected ? gamepad.label : 'NO PAD'}
+          </span>
+          <button
+            type="button"
+            className={`hud__chip hud__chip--btn${devVision ? ' is-on' : ''}`}
+            onClick={onToggleDevVision}
+            title="Developer Vision — paths, collision, states, architecture (V)"
+          >
+            DEV VISION {devVision ? 'ON' : 'OFF'}
+          </button>
+          <span className="hud__top-clock">T+{formatTime(stats.time)}</span>
+        </span>
       </div>
 
       <div className="hud__corner hud__corner--tl">
@@ -75,35 +98,32 @@ export function Hud({ snapshot, visible }) {
             Objectives
           </div>
           <div className="objectives">
-            <div
-              className={`objective ${doorOpen ? 'objective--done' : 'objective--active'}`}
-            >
+            <div className={`objective ${doorOpen ? 'objective--done' : 'objective--active'}`}>
               <span className="objective__dot" />
-              Energise both plates · {platesHeld}/2
+              Energise all plates · {platesHeld}/{platesTotal}
             </div>
             <div className={`objective ${doorOpen ? 'objective--active' : ''}`}>
               <span className="objective__dot" />
               Reach the exit bay
             </div>
-            <div
-              className={`objective ${coresCollected === coresTotal ? 'objective--done' : ''}`}
-            >
+            <div className={`objective ${coresCollected === coresTotal ? 'objective--done' : ''}`}>
               <span className="objective__dot" />
               Auxiliary cores · {coresCollected}/{coresTotal}
             </div>
           </div>
         </div>
+
+        {advisory && (
+          <div className={`panel panel--tight advisory advisory--${advisory.tone}`}>
+            <div className="eyebrow">Advisory</div>
+            <p className="advisory__text">{advisory.text}</p>
+          </div>
+        )}
       </div>
 
       <div className="hud__corner hud__corner--tr">
         <div className={`panel${critical ? ' panel--alert' : ''}`}>
-          <Meter
-            label="Reactor"
-            value={`${stability}%`}
-            pct={stability}
-            variant="reactor"
-            low={critical}
-          />
+          <Meter label="Reactor" value={`${stability}%`} pct={stability} variant="reactor" low={critical} />
           <div style={{ height: '0.5em' }} />
           <Meter
             label="Vitals"
@@ -124,10 +144,7 @@ export function Hud({ snapshot, visible }) {
             <span>Echoes</span>
             <span className="echoes__pips">
               {Array.from({ length: maxClones }).map((_, index) => (
-                <span
-                  key={index}
-                  className={`pip${index < clones ? ' pip--live' : ''}`}
-                />
+                <span key={index} className={`pip${index < clones ? ' pip--live' : ''}`} />
               ))}
             </span>
           </div>
@@ -157,6 +174,8 @@ export function Hud({ snapshot, visible }) {
             <span>Interact</span>
             <b>Shift</b>
             <span>Dash</span>
+            <b>V</b>
+            <span>Dev Vision</span>
             <b>R</b>
             <span>Restart</span>
             <b>Esc</b>

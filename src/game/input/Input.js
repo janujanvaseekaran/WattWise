@@ -12,6 +12,7 @@ const KEYMAP = {
   ShiftLeft: 'dash',
   ShiftRight: 'dash',
   KeyR: 'restart',
+  KeyV: 'devvision',
   Escape: 'pause',
   Space: 'confirm',
   Enter: 'confirm',
@@ -115,5 +116,23 @@ export class Input {
   /** Fire a one-shot action from the on-screen controls. */
   tap(action) {
     if (action) this.pressed.add(action);
+  }
+
+  /**
+   * Drive movement from the demo director. Passing null releases everything,
+   * so a player's held keys can never fight the scripted run.
+   */
+  setDemoActions(actions) {
+    const dirs = ['up', 'down', 'left', 'right'];
+    for (const dir of dirs) {
+      const active = actions ? actions.has(dir) : false;
+      if (active) {
+        if (!this.held.has(dir)) this.pressed.add(dir);
+        this.held.add(dir);
+      } else {
+        this.held.delete(dir);
+      }
+    }
+    this.held.delete('dash');
   }
 }

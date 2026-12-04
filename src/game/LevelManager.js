@@ -75,6 +75,10 @@ export class LevelManager {
     return this.cores.filter((c) => c.collected).length;
   }
 
+  get platesTotal() {
+    return this.plates.length;
+  }
+
   /** Return the world to its authored starting state (used by rewind/restart). */
   resetWorld() {
     this.player.reset();

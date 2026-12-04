@@ -16,11 +16,13 @@ export function useGameEngine() {
 
     const engine = new GameEngine({ canvas, onSnapshot: setSnapshot });
     engineRef.current = engine;
+    if (import.meta.env.DEV) window.__paradox = engine;
     engine.start();
 
     return () => {
       engine.destroy();
       engineRef.current = null;
+      if (import.meta.env.DEV) delete window.__paradox;
     };
   }, []);
 
