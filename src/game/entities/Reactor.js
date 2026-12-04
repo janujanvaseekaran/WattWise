@@ -134,6 +134,69 @@ export class Reactor extends InteractiveObject {
     }
     ctx.restore();
 
+    // piston pumps flanking the containment well
+    for (const side of [-1, 1]) {
+      const baseX = cx + side * (wellW / 2 + 13);
+      const stroke = Math.sin(time * (2.2 + hot * 2.6) + (side > 0 ? Math.PI : 0)) * 4.5;
+      roundRectPath(ctx, baseX - 8, cy - 24, 16, 48, 3);
+      const housing = ctx.createLinearGradient(baseX - 8, cy - 24, baseX + 8, cy + 24);
+      housing.addColorStop(0, '#243544');
+      housing.addColorStop(0.5, '#0d161f');
+      housing.addColorStop(1, '#1b2836');
+      ctx.fillStyle = housing;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(150, 195, 225, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#3d566d';
+      ctx.fillRect(baseX - 2, cy - 20 + stroke, 4, 26);
+      ctx.fillStyle = `${coreColor}aa`;
+      ctx.fillRect(baseX - 3.4, cy + 4 + stroke, 6.8, 3);
+
+      ctx.globalCompositeOperation = 'lighter';
+      const pumpGlow = ctx.createRadialGradient(baseX, cy + 8 + stroke, 0, baseX, cy + 8 + stroke, 22);
+      pumpGlow.addColorStop(0, `${coreColor}44`);
+      pumpGlow.addColorStop(1, `${coreColor}00`);
+      ctx.fillStyle = pumpGlow;
+      ctx.beginPath();
+      ctx.arc(baseX, cy + 8 + stroke, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // plasma arcs crawling over the well
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i += 1) {
+      const a = time * (1.3 + i * 0.4) + i * 2.1;
+      const x1 = cx - wellW / 2 + 5;
+      const y1 = cy - wellH / 2 + 7 + i * 5;
+      const x2 = cx + wellW / 2 - 5;
+      const y2 = cy - wellH / 2 + 11 + i * 5;
+      const mx = (x1 + x2) / 2 + Math.sin(a * 3) * 12;
+      const my = y1 + Math.sin(a * 5) * 8;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.quadraticCurveTo(mx, my, x2, y2);
+      ctx.strokeStyle = `rgba(210, 245, 255, ${0.16 + hot * 0.34})`;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // exhaust stack
+    const stackGlow = 0.4 + Math.sin(time * 3) * 0.2;
+    ctx.fillStyle = 'rgba(10, 18, 26, 0.95)';
+    roundRectPath(ctx, cx - 26, top + 6, 52, 12, 3);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(150, 195, 225, 0.2)';
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(200, 240, 255, ${0.1 * stackGlow})`;
+    ctx.fillRect(cx - 22, top + 9, 44, 6);
+    ctx.globalCompositeOperation = 'source-over';
+
     // side gauges
     for (let i = 0; i < 4; i += 1) {
       const gx = left + 16 + i * 7;

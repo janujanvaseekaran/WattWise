@@ -1,4 +1,5 @@
 import TimelineBar from './TimelineBar.jsx';
+import { formatTime } from '../game/math.js';
 
 function Meter({ label, value, pct, variant, low }) {
   return (
@@ -12,6 +13,7 @@ function Meter({ label, value, pct, variant, low }) {
           className={`meter__fill meter__fill--${variant}${low ? ' meter__fill--low' : ''}`}
           style={{ width: `${Math.max(0, Math.min(100, pct))}%` }}
         />
+        <span className="meter__ticks" aria-hidden="true" />
       </div>
     </div>
   );
@@ -24,6 +26,7 @@ function Meter({ label, value, pct, variant, low }) {
 export function Hud({ snapshot, visible }) {
   const {
     sector,
+    levelName,
     health,
     maxHealth,
     clones,
@@ -37,12 +40,25 @@ export function Hud({ snapshot, visible }) {
     coresCollected,
     coresTotal,
     dashCharge,
+    stats,
   } = snapshot;
 
   const platesHeld = plates.filter((p) => p.pressed).length;
+  const critical = stability < 45;
 
   return (
     <div className="hud" style={{ opacity: visible ? 1 : 0, transition: 'opacity 240ms ease' }}>
+      <div className="hud__top">
+        <span className="hud__top-tag">
+          <i className="hud__led" /> {sector}
+        </span>
+        <span className="hud__top-title">
+          {levelName}
+          <em>// TEMPORAL HARNESS ONLINE</em>
+        </span>
+        <span className="hud__top-clock">T+{formatTime(stats.time)}</span>
+      </div>
+
       <div className="hud__corner hud__corner--tl">
         <div className="panel">
           <div className="brand">
@@ -80,12 +96,13 @@ export function Hud({ snapshot, visible }) {
       </div>
 
       <div className="hud__corner hud__corner--tr">
-        <div className="panel">
+        <div className={`panel${critical ? ' panel--alert' : ''}`}>
           <Meter
             label="Reactor"
             value={`${stability}%`}
             pct={stability}
             variant="reactor"
+            low={critical}
           />
           <div style={{ height: '0.5em' }} />
           <Meter

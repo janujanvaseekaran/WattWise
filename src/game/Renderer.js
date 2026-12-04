@@ -1,27 +1,36 @@
-import { PALETTE, TILE_FLOOR, TILE_WALL, WORLD } from './constants.js';
-import { hash2, roundRectPath, clamp } from './math.js';
-
-const STATIC_SCALE = 2;
+import { PALETTE, WORLD } from './constants.js';
+import { roundRectPath, clamp } from './math.js';
+import { Camera } from './render/Camera.js';
+import { Environment } from './render/Environment.js';
+import { Atmosphere } from './render/Atmosphere.js';
+import { PostFX } from './render/PostFX.js';
 
 /**
- * Canvas renderer.
- * The tile grid, wall lighting, conduits and floor markings are baked once into
- * an offscreen layer; every animated element is drawn per frame on top of it.
+ * Canvas renderer — composition root for everything visual.
+ *
+ * Layer order per frame:
+ *   1. baked metallic environment (floor plates, walls, decals, conduit casings)
+ *   2. animated machinery (ceiling cones, turbines, steam, reactor alarm wash)
+ *   3. additive neon light pools
+ *   4. temporal motion trails
+ *   5. world entities (polymorphic draw contract)
+ *   6. hints, particles, atmospheric dust
+ *   7. world-space temporal shockwave
+ *   8. screen-space post FX (grain, vignette, scanlines, flashes)
  */
 export class Renderer {
   constructor(canvas, level) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.level = level;
-    this.scale = 1;
-    this.offsetX = 0;
-    this.offsetY = 0;
-    this.staticLayer = null;
-    this.vignette = null;
-    this.scanPattern = null;
+    this.camera = new Camera();
+    this.environment = new Environment(level);
+    this.atmosphere = new Atmosphere(level);
+    this.post = new PostFX();
     this.lastWidth = 0;
     this.lastHeight = 0;
-    this.buildStatic();
+    this.lastTime = 0;
+    this.trail = [];
     this.resize();
   }
 
@@ -38,278 +47,61 @@ export class Renderer {
       this.canvas.height = height;
       this.lastWidth = width;
       this.lastHeight = height;
-      this.buildOverlays(width, height);
-    }
-
-    this.scale = Math.min(width / WORLD.width, height / WORLD.height);
-    this.offsetX = (width - WORLD.width * this.scale) / 2;
-    this.offsetY = (height - WORLD.height * this.scale) / 2;
-  }
-
-  buildOverlays(width, height) {
-    const v = document.createElement('canvas');
-    v.width = width;
-    v.height = height;
-    const vg = v.getContext('2d');
-    const grad = vg.createRadialGradient(
-      width / 2,
-      height / 2,
-      Math.min(width, height) * 0.28,
-      width / 2,
-      height / 2,
-      Math.max(width, height) * 0.78,
-    );
-    grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    grad.addColorStop(0.62, 'rgba(2, 4, 8, 0.34)');
-    grad.addColorStop(1, 'rgba(1, 2, 4, 0.88)');
-    vg.fillStyle = grad;
-    vg.fillRect(0, 0, width, height);
-    this.vignette = v;
-
-    const line = document.createElement('canvas');
-    line.width = 1;
-    line.height = 3;
-    const lg = line.getContext('2d');
-    lg.fillStyle = 'rgba(160, 210, 240, 0.035)';
-    lg.fillRect(0, 0, 1, 1);
-    this.scanPattern = this.ctx.createPattern(line, 'repeat');
-  }
-
-  /* -------------------------------------------------------- static bake */
-
-  buildStatic() {
-    const canvas = document.createElement('canvas');
-    canvas.width = WORLD.width * STATIC_SCALE;
-    canvas.height = WORLD.height * STATIC_SCALE;
-    const g = canvas.getContext('2d');
-    g.scale(STATIC_SCALE, STATIC_SCALE);
-
-    g.fillStyle = '#04060b';
-    g.fillRect(0, 0, WORLD.width, WORLD.height);
-
-    this.drawFloor(g);
-    this.drawWalls(g);
-    this.drawMarkings(g);
-    this.drawConduits(g);
-
-    this.staticLayer = canvas;
-  }
-
-  hasFloorNeighbour(tx, ty) {
-    return (
-      this.level.isFloor(tx - 1, ty) ||
-      this.level.isFloor(tx + 1, ty) ||
-      this.level.isFloor(tx, ty - 1) ||
-      this.level.isFloor(tx, ty + 1)
-    );
-  }
-
-  drawFloor(g) {
-    const tile = WORLD.tile;
-    for (let ty = 0; ty < this.level.rows; ty += 1) {
-      for (let tx = 0; tx < this.level.cols; tx += 1) {
-        if (this.level.grid[ty][tx] !== TILE_FLOOR) continue;
-        const px = tx * tile;
-        const py = ty * tile;
-        const n = hash2(tx, ty);
-
-        const r = 9 + Math.round(n * 5);
-        const gg = 14 + Math.round(n * 6);
-        const b = 21 + Math.round(n * 8);
-        g.fillStyle = `rgb(${r}, ${gg}, ${b})`;
-        g.fillRect(px, py, tile, tile);
-
-        g.strokeStyle = 'rgba(120, 170, 205, 0.05)';
-        g.lineWidth = 1;
-        g.strokeRect(px + 2.5, py + 2.5, tile - 5, tile - 5);
-
-        if (n > 0.76) {
-          g.fillStyle = 'rgba(150, 200, 230, 0.11)';
-          for (const [ox, oy] of [
-            [6, 6],
-            [tile - 6, 6],
-            [6, tile - 6],
-            [tile - 6, tile - 6],
-          ]) {
-            g.beginPath();
-            g.arc(px + ox, py + oy, 1.1, 0, Math.PI * 2);
-            g.fill();
-          }
-        }
-
-        if (n < 0.05) {
-          g.strokeStyle = 'rgba(38, 229, 255, 0.09)';
-          g.lineWidth = 1;
-          g.beginPath();
-          g.moveTo(px + 8, py + 26);
-          g.lineTo(px + 18, py + 26);
-          g.lineTo(px + 18, py + 14);
-          g.lineTo(px + 30, py + 14);
-          g.stroke();
-        }
-
-        if (n > 0.5 && n < 0.55) {
-          g.strokeStyle = 'rgba(120, 170, 205, 0.07)';
-          for (let i = 8; i < tile; i += 6) {
-            g.beginPath();
-            g.moveTo(px + i, py + 10);
-            g.lineTo(px + i, py + tile - 10);
-            g.stroke();
-          }
-        }
-      }
-    }
-
-    // soft light pooling around the reactor
-    const glow = g.createRadialGradient(700, 190, 20, 700, 190, 320);
-    glow.addColorStop(0, 'rgba(38, 229, 255, 0.06)');
-    glow.addColorStop(1, 'rgba(38, 229, 255, 0)');
-    g.fillStyle = glow;
-    g.fillRect(0, 0, WORLD.width, WORLD.height);
-  }
-
-  drawWalls(g) {
-    const tile = WORLD.tile;
-    for (let ty = 0; ty < this.level.rows; ty += 1) {
-      for (let tx = 0; tx < this.level.cols; tx += 1) {
-        if (this.level.grid[ty][tx] !== TILE_WALL) continue;
-        if (!this.hasFloorNeighbour(tx, ty)) continue;
-
-        const px = tx * tile;
-        const py = ty * tile;
-        const n = hash2(tx * 7 + 3, ty * 13 + 5);
-
-        const grad = g.createLinearGradient(px, py, px, py + tile);
-        grad.addColorStop(0, `rgb(${26 + n * 8}, ${36 + n * 10}, ${50 + n * 12})`);
-        grad.addColorStop(0.55, '#131c28');
-        grad.addColorStop(1, '#0a1017');
-        g.fillStyle = grad;
-        g.fillRect(px, py, tile, tile);
-
-        g.strokeStyle = 'rgba(120, 170, 205, 0.09)';
-        g.lineWidth = 1;
-        g.strokeRect(px + 1.5, py + 1.5, tile - 3, tile - 3);
-
-        // edge lighting where the wall meets floor
-        const edges = [
-          { dx: 0, dy: -1, x1: px, y1: py + 1, x2: px + tile, y2: py + 1 },
-          { dx: 0, dy: 1, x1: px, y1: py + tile - 1, x2: px + tile, y2: py + tile - 1 },
-          { dx: -1, dy: 0, x1: px + 1, y1: py, x2: px + 1, y2: py + tile },
-          { dx: 1, dy: 0, x1: px + tile - 1, y1: py, x2: px + tile - 1, y2: py + tile },
-        ];
-        for (const e of edges) {
-          if (!this.level.isFloor(tx + e.dx, ty + e.dy)) continue;
-          g.beginPath();
-          g.moveTo(e.x1, e.y1);
-          g.lineTo(e.x2, e.y2);
-          g.strokeStyle = 'rgba(70, 122, 160, 0.75)';
-          g.lineWidth = 2.5;
-          g.stroke();
-          g.beginPath();
-          g.moveTo(e.x1, e.y1);
-          g.lineTo(e.x2, e.y2);
-          g.strokeStyle = 'rgba(38, 229, 255, 0.22)';
-          g.lineWidth = 1;
-          g.stroke();
-        }
-
-        // panel detail
-        g.fillStyle = 'rgba(140, 190, 220, 0.06)';
-        g.fillRect(px + 8, py + 8, tile - 16, 3);
-      }
+      this.camera.resize(width, height);
+      this.post.resize(this.ctx, width, height);
     }
   }
 
-  drawMarkings(g) {
-    const markings = this.level.definition.markings || [];
-    for (const m of markings) {
-      if (m.type === 'ring') {
-        g.save();
-        g.setLineDash([10, 12]);
-        g.strokeStyle = 'rgba(38, 229, 255, 0.16)';
-        g.lineWidth = 2;
-        g.beginPath();
-        g.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        g.stroke();
-        g.setLineDash([]);
-        g.strokeStyle = 'rgba(38, 229, 255, 0.08)';
-        g.beginPath();
-        g.arc(m.x, m.y, m.r - 12, 0, Math.PI * 2);
-        g.stroke();
-        g.restore();
-      } else if (m.type === 'hazard') {
-        g.save();
-        g.beginPath();
-        g.rect(m.x, m.y, m.w, m.h);
-        g.clip();
-        g.fillStyle = 'rgba(255, 180, 39, 0.055)';
-        g.fillRect(m.x, m.y, m.w, m.h);
-        g.strokeStyle = 'rgba(255, 180, 39, 0.14)';
-        g.lineWidth = 8;
-        for (let i = -m.h; i < m.w + m.h; i += 20) {
-          g.beginPath();
-          g.moveTo(m.x + i, m.y + m.h);
-          g.lineTo(m.x + i + m.h, m.y);
-          g.stroke();
-        }
-        g.restore();
-      } else if (m.type === 'label') {
-        g.save();
-        g.fillStyle = 'rgba(150, 200, 230, 0.13)';
-        g.font = '700 16px ui-monospace, Menlo, monospace';
-        g.textAlign = 'center';
-        g.fillText(m.text, m.x, m.y);
-        g.restore();
-      }
+  /* ------------------------------------------------------------- trails */
+
+  drawPlayerTrail(ctx, time, player) {
+    const speed = Math.hypot(player.vx || 0, player.vy || 0);
+    const active = speed > 55 || player.isDashing;
+
+    if (active) {
+      this.trail.push({ x: player.x, y: player.y, dash: player.isDashing });
+      if (this.trail.length > 15) this.trail.shift();
+    } else if (this.trail.length) {
+      this.trail.shift();
     }
-  }
 
-  drawConduits(g) {
-    const conduits = this.level.definition.conduits || [];
-    for (const c of conduits) {
-      if (!c.points || c.points.length < 2) continue;
-      g.save();
-      g.lineJoin = 'round';
-      g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(c.points[0][0], c.points[0][1]);
-      for (let i = 1; i < c.points.length; i += 1) g.lineTo(c.points[i][0], c.points[i][1]);
-      g.strokeStyle = 'rgba(6, 12, 18, 0.9)';
-      g.lineWidth = 9;
-      g.stroke();
-      g.strokeStyle = 'rgba(38, 229, 255, 0.13)';
-      g.lineWidth = 5;
-      g.stroke();
-      g.strokeStyle = 'rgba(38, 229, 255, 0.32)';
-      g.lineWidth = 1.4;
-      g.stroke();
-      g.restore();
-    }
-  }
+    if (this.trail.length < 2) return;
 
-  /* --------------------------------------------------------- per frame */
-
-  drawConduitPulses(ctx, time) {
-    const conduits = this.level.definition.conduits || [];
     ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < conduits.length; i += 1) {
-      const c = conduits[i];
-      if (!c.points || c.points.length < 2) continue;
+    for (let i = 0; i < this.trail.length; i += 1) {
+      const node = this.trail[i];
+      const t = i / this.trail.length;
+      const alpha = t * (node.dash ? 0.34 : 0.16);
+      const radius = 4 + t * 7;
+      const glow = ctx.createRadialGradient(node.x, node.y, 0, node.x, node.y, radius * 2.4);
+      glow.addColorStop(0, `rgba(157, 243, 255, ${alpha})`);
+      glow.addColorStop(1, 'rgba(38, 229, 255, 0)');
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.moveTo(c.points[0][0], c.points[0][1]);
-      for (let k = 1; k < c.points.length; k += 1) ctx.lineTo(c.points[k][0], c.points[k][1]);
-      ctx.setLineDash([16, 120]);
-      ctx.lineDashOffset = -(time * 74 + i * 60);
-      ctx.strokeStyle = 'rgba(157, 243, 255, 0.5)';
+      ctx.arc(node.x, node.y, radius * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // motion streak
+    const head = this.trail[this.trail.length - 1];
+    const tail = this.trail[0];
+    if (head && tail) {
+      const streak = ctx.createLinearGradient(tail.x, tail.y, head.x, head.y);
+      streak.addColorStop(0, 'rgba(38, 229, 255, 0)');
+      streak.addColorStop(1, 'rgba(157, 243, 255, 0.22)');
+      ctx.strokeStyle = streak;
       ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(tail.x, tail.y);
+      ctx.lineTo(head.x, head.y);
       ctx.stroke();
-      ctx.setLineDash([]);
     }
     ctx.restore();
   }
+
+  /* -------------------------------------------------------------- world */
 
   drawExitPad(ctx, time, open) {
     const z = this.level.exitZone;
@@ -323,6 +115,20 @@ export class Renderer {
     ctx.strokeStyle = open ? `rgba(37, 255, 160, ${0.4 + pulse * 0.3})` : 'rgba(255, 180, 39, 0.28)';
     ctx.lineWidth = 2;
     ctx.stroke();
+
+    // inner scan sweep
+    ctx.save();
+    roundRectPath(ctx, z.x, z.y, z.w, z.h, 10);
+    ctx.clip();
+    ctx.globalCompositeOperation = 'lighter';
+    const sweepY = z.y + ((time * (open ? 70 : 26)) % z.h);
+    const sweep = ctx.createLinearGradient(0, sweepY - 22, 0, sweepY + 22);
+    sweep.addColorStop(0, `${color}00`);
+    sweep.addColorStop(0.5, `${color}${open ? '44' : '1c'}`);
+    sweep.addColorStop(1, `${color}00`);
+    ctx.fillStyle = sweep;
+    ctx.fillRect(z.x, sweepY - 22, z.w, 44);
+    ctx.restore();
 
     // corner ticks
     ctx.strokeStyle = color;
@@ -394,7 +200,6 @@ export class Renderer {
     ctx.strokeRect(-9, -9, 18, 18);
     ctx.restore();
 
-    // downward chevron
     ctx.save();
     ctx.strokeStyle = color;
     ctx.globalAlpha = 0.8;
@@ -407,12 +212,16 @@ export class Renderer {
     ctx.restore();
   }
 
+  /* -------------------------------------------------------------- frame */
+
   render(engine) {
     const ctx = this.ctx;
     const width = this.canvas.width;
     const height = this.canvas.height;
     const level = engine.level;
     const time = engine.elapsed;
+    const dt = this.lastTime ? clamp(time - this.lastTime, 0.001, 0.05) : 1 / 60;
+    this.lastTime = time;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -420,49 +229,34 @@ export class Renderer {
     ctx.fillStyle = PALETTE.bg;
     ctx.fillRect(0, 0, width, height);
 
-    const shake = engine.shake || 0;
-    const sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
-    const sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
-    const s = this.scale;
-    ctx.setTransform(s, 0, 0, s, this.offsetX + sx * s, this.offsetY + sy * s);
+    const player = level.player;
+    this.camera.update(dt, {
+      focus: player,
+      velocity: { x: player.vx || 0, y: player.vy || 0 },
+      zoomKick: (engine.rewindWave || 0) * 0.055 + (engine.cinematic || 0) * 0.022,
+      shake: engine.shake || 0,
+    });
+    this.camera.apply(ctx);
 
-    if (this.staticLayer) {
-      ctx.drawImage(this.staticLayer, 0, 0, WORLD.width, WORLD.height);
-    }
+    this.environment.drawStatic(ctx);
+    this.environment.drawAnimated(ctx, time, level);
+    this.environment.drawLightPools(ctx, time, level);
 
-    this.drawConduitPulses(ctx, time);
+    this.drawPlayerTrail(ctx, time, player);
     this.drawExitPad(ctx, time, level.door.open);
 
-    const entities = level.entities();
-    for (const entity of entities) {
-      if (!entity) continue;
-      entity.draw(ctx, time);
+    for (const entity of level.entities()) {
+      if (entity) entity.draw(ctx, time);
     }
 
     this.drawHint(ctx, time, engine.hint);
     engine.particles.draw(ctx);
+    this.atmosphere.drawWorld(ctx, time);
+    this.post.renderWorldWarp(ctx, engine, time);
 
-    // atmosphere
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.vignette) ctx.drawImage(this.vignette, 0, 0, width, height);
-    if (this.scanPattern) {
-      ctx.globalAlpha = 0.55;
-      ctx.fillStyle = this.scanPattern;
-      ctx.fillRect(0, 0, width, height);
-      ctx.globalAlpha = 1;
-    }
-
-    if (engine.flash > 0.001) {
-      ctx.globalAlpha = clamp(engine.flash, 0, 1);
-      ctx.fillStyle = engine.flashColor || '#eaf7ff';
-      ctx.fillRect(0, 0, width, height);
-      ctx.globalAlpha = 1;
-    }
-
-    if (engine.phase === 'paused') {
-      ctx.fillStyle = 'rgba(3, 6, 10, 0.35)';
-      ctx.fillRect(0, 0, width, height);
-    }
+    this.atmosphere.drawScreen(ctx, time, width, height);
+    this.post.renderScreen(ctx, engine, time, this.camera, level);
   }
 }
 

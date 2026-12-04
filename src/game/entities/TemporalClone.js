@@ -1,5 +1,6 @@
 import { Entity } from './Entity.js';
 import { roundRectPath } from '../math.js';
+import { drawEngineer } from '../render/Characters.js';
 
 /**
  * A holographic echo of a past timeline.
@@ -93,42 +94,40 @@ export class TemporalClone extends Entity {
     ctx.fill();
     ctx.globalCompositeOperation = 'source-over';
 
-    // translucent body
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.arc(x, y, 11, 0, Math.PI * 2);
-    ctx.fillStyle = `${this.color}26`;
-    ctx.fill();
-    ctx.lineWidth = 1.6;
-    ctx.strokeStyle = this.color;
-    ctx.stroke();
-
-    // scanlines clipped to the body
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(x, y, 10.4, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = `${this.color}99`;
-    ctx.lineWidth = 1;
-    for (let i = -12; i <= 12; i += 3) {
-      const yy = y + i + ((time * 26 + this.index * 6) % 3);
+    // holographic trail: the frames this echo has already replayed
+    ctx.globalCompositeOperation = 'lighter';
+    for (const back of [34, 25, 18, 12, 7, 4]) {
+      const idx = this.playhead - back;
+      if (idx < 0) continue;
+      const frame = this.frames[idx];
+      if (!frame) continue;
+      const closeness = 1 - back / 40;
+      const alpha = closeness * closeness * 0.22;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = this.color;
       ctx.beginPath();
-      ctx.moveTo(x - 12, yy);
-      ctx.lineTo(x + 12, yy);
-      ctx.stroke();
+      ctx.ellipse(frame.x, frame.y, 3 + closeness * 6, 4 + closeness * 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = alpha * 0.7;
+      ctx.beginPath();
+      ctx.arc(frame.x, frame.y, 1.6 + closeness * 2.4, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
 
-    // inner core
-    ctx.globalAlpha = 0.95;
-    ctx.beginPath();
-    ctx.arc(x, y, 3, 0, Math.PI * 2);
-    ctx.fillStyle = this.color;
-    ctx.shadowColor = this.color;
-    ctx.shadowBlur = 12;
-    ctx.fill();
-    ctx.shadowBlur = 0;
+    // holographic engineer
+    drawEngineer(ctx, {
+      x,
+      y,
+      facing: this.facing,
+      time,
+      walkPhase: time * 4.2 + this.index,
+      dashing: this.dashing,
+      alpha: 0.85,
+      mode: 'echo',
+      color: this.color,
+    });
 
     // progress arc: how far through its recording the echo is
     ctx.beginPath();

@@ -27,26 +27,57 @@ const CONTROLS = [
   ['Esc', 'Pause'],
 ];
 
+const EMBERS = Array.from({ length: 16 }, (_, i) => i);
+
 export function TitleScreen({ onStart }) {
   const [showEngine, setShowEngine] = useState(false);
 
   return (
-    <div className="overlay">
-      <div className="overlay__inner">
-        <div>
+    <div className="overlay overlay--title">
+      <div className="cinema" aria-hidden="true">
+        <div className="cinema__grid" />
+        <div className="cinema__halo" />
+        <div className="cinema__core">
+          <span className="ring ring--a" />
+          <span className="ring ring--b" />
+          <span className="ring ring--c" />
+          <span className="cinema__spark" />
+        </div>
+        <div className="cinema__beams" />
+        <div className="cinema__embers">
+          {EMBERS.map((i) => (
+            <span
+              key={i}
+              style={{
+                left: `${4 + i * 6}%`,
+                animationDelay: `${(i % 8) * 0.6}s`,
+                animationDuration: `${5 + (i % 5)}s`,
+              }}
+            />
+          ))}
+        </div>
+        <div className="cinema__scan" />
+      </div>
+
+      <div className="overlay__inner overlay__inner--title">
+        <div className="title-head">
+          <div className="title-badge">
+            <span className="title-badge__dot" />
+            Temporal Division · Facility R-01
+          </div>
           <div className="title-sub">Temporal Containment Protocol</div>
-          <h1 className="title-mark">
+          <h1 className="title-mark" data-text="PARADOX">
             PARA<span>DOX</span>
           </h1>
-          <div className="title-sub" style={{ marginTop: '0.35em' }}>
-            The Last Timeline
-          </div>
+          <div className="title-sub title-sub--strong">The Last Timeline</div>
+          <p className="title-tagline">
+            <b>One player. Multiple timelines. One chance to save humanity.</b>
+          </p>
         </div>
 
         <p className="tagline">
-          <b>One player. Multiple timelines. One chance to save humanity.</b> The reactor is
-          failing and the containment gate is sealed. Rewind time, leave echoes of yourself
-          behind, and hold every plate at once.
+          The reactor is failing and the containment gate is sealed. Rewind time, leave echoes
+          of yourself behind, and hold every plate at once.
         </p>
 
         <div className="rules">
@@ -86,7 +117,7 @@ export function TitleScreen({ onStart }) {
         </div>
 
         <div className="actions">
-          <button type="button" className="btn btn--primary" onClick={onStart}>
+          <button type="button" className="btn btn--primary btn--launch" onClick={onStart}>
             Initiate sequence
           </button>
           <button
@@ -98,6 +129,9 @@ export function TitleScreen({ onStart }) {
             {showEngine ? 'Hide engine' : 'Engine architecture'}
           </button>
           <span className="eyebrow">Level 01 · Reactor Chamber</span>
+        </div>
+        <div className="title-hint">
+          <kbd>Enter</kbd> to begin · headphones recommended
         </div>
 
         {showEngine && (

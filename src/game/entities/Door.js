@@ -105,6 +105,36 @@ export class Door extends InteractiveObject {
     }
     ctx.restore();
 
+    // energy curtain in the aperture while the leaves part
+    const gap = slide * 2;
+    if (gap > 2) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const curtain = ctx.createLinearGradient(0, y - gap / 2, 0, y + gap / 2);
+      curtain.addColorStop(0, 'rgba(37, 255, 160, 0)');
+      curtain.addColorStop(0.5, `rgba(37, 255, 160, ${0.16 + Math.sin(time * 7) * 0.06})`);
+      curtain.addColorStop(1, 'rgba(37, 255, 160, 0)');
+      ctx.fillStyle = curtain;
+      ctx.fillRect(x - w / 2, y - gap / 2, w, gap);
+
+      const scan = ((time * 180) % gap) - gap / 2;
+      ctx.fillStyle = 'rgba(210, 255, 235, 0.5)';
+      ctx.fillRect(x - w / 2, y + scan, w, 1.4);
+      ctx.restore();
+    }
+
+    // light spill on the floor
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const spill = ctx.createRadialGradient(x, y + halfH, 2, x, y + halfH, 70);
+    spill.addColorStop(0, this.open ? 'rgba(37, 255, 160, 0.22)' : 'rgba(255, 51, 85, 0.14)');
+    spill.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = spill;
+    ctx.beginPath();
+    ctx.ellipse(x, y + halfH + 6, 70, 26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     // status lights
     const blink = 0.55 + Math.sin(time * (this.open ? 3 : 6)) * 0.45;
     ctx.globalCompositeOperation = 'lighter';

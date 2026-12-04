@@ -4,6 +4,7 @@ import {
   MAX_CLONES,
   PALETTE,
   PHASE,
+  WORLD,
 } from './constants.js';
 import { Input } from './input/Input.js';
 import { CollisionSystem } from './CollisionSystem.js';
@@ -69,6 +70,10 @@ export class GameEngine {
     this.shake = 0;
     this.flash = 0;
     this.flashColor = '#eaf7ff';
+    this.rewindWave = 0;
+    this.victoryWave = 0;
+    this.rewindOrigin = { x: WORLD.width / 2, y: WORLD.height / 2 };
+    this.cinematic = 0;
     this.snapshotTimer = 0;
     this.frameId = null;
     this.destroyed = false;
@@ -168,6 +173,9 @@ export class GameEngine {
     this.particles.update(dt);
     this.shake = Math.max(0, this.shake - dt * 34);
     this.flash = Math.max(0, this.flash - dt * 1.9);
+    this.rewindWave = Math.max(0, this.rewindWave - dt * 0.95);
+    this.victoryWave = Math.max(0, this.victoryWave - dt * 0.7);
+    this.cinematic = Math.max(0, this.cinematic - dt * 0.8);
     if (this.toast.text && this.elapsed > this.toast.until) this.toast.text = '';
 
     this.snapshotTimer += dt;
@@ -269,10 +277,17 @@ export class GameEngine {
       return;
     }
 
+    const originX = level.player.x;
+    const originY = level.player.y;
+
     const recordings = time.commit(); // 1
     if (!recordings) return;
 
     level.resetWorld(); // 2 + 3
+
+    this.rewindOrigin = { x: originX, y: originY };
+    this.rewindWave = 1;
+    this.cinematic = Math.max(this.cinematic, 0.7);
 
     level.clones = recordings.map(
       (frames, index) =>
@@ -297,6 +312,20 @@ export class GameEngine {
       size: 3.4,
       drag: 2.4,
     });
+    this.particles.burst(originX, originY, 64, {
+      color: PALETTE.violetSoft,
+      speed: 420,
+      life: 0.75,
+      size: 2.6,
+      drag: 1.5,
+    });
+    this.particles.burst(originX, originY, 26, {
+      color: PALETTE.cyanSoft,
+      speed: 620,
+      life: 0.5,
+      size: 1.8,
+      drag: 0.8,
+    });
     this.flash = 0.32;
     this.flashColor = '#c9b6ff';
     this.shake = 13;
@@ -320,6 +349,9 @@ export class GameEngine {
     this.flash = 0;
     this.stats = { rewinds: 0, echoes: 0, cores: 0 };
     this.flags = { plateSeen: false, alertSeen: false, dashSeen: false, waitingHint: false };
+    this.rewindWave = 0;
+    this.victoryWave = 0;
+    this.cinematic = 1;
     this.phase = PHASE.PLAYING;
     this.hint = this.computeHint();
     this.showToast('Move with WASD or the arrow keys — reach PLATE A.', 'info', 5);
@@ -381,6 +413,15 @@ export class GameEngine {
     this.flash = 0.8;
     this.flashColor = '#d8fff0';
     this.shake = 16;
+    this.rewindOrigin = { x: this.level.player.x, y: this.level.player.y };
+    this.victoryWave = 1;
+    this.particles.burst(this.level.player.x, this.level.player.y, 60, {
+      color: PALETTE.emerald,
+      speed: 520,
+      life: 0.9,
+      size: 2.4,
+      drag: 1.2,
+    });
     this.emit('victory');
     this.publish();
   }

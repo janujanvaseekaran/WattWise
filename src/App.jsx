@@ -6,6 +6,7 @@ import TitleScreen from './components/TitleScreen.jsx';
 import PauseOverlay from './components/PauseOverlay.jsx';
 import VictoryOverlay from './components/VictoryOverlay.jsx';
 import DefeatOverlay from './components/DefeatOverlay.jsx';
+import TouchControls from './components/TouchControls.jsx';
 
 export default function App() {
   const { canvasRef, engineRef, snapshot } = useGameEngine();
@@ -26,8 +27,17 @@ export default function App() {
           aria-label="PARADOX: The Last Timeline — playable game canvas"
         />
 
+        <div className="hud-frame" aria-hidden="true">
+          <span className="hud-frame__corner hud-frame__corner--tl" />
+          <span className="hud-frame__corner hud-frame__corner--tr" />
+          <span className="hud-frame__corner hud-frame__corner--bl" />
+          <span className="hud-frame__corner hud-frame__corner--br" />
+          <span className="hud-frame__scan" />
+        </div>
+
         <Hud snapshot={snapshot} visible={showHud} />
         {showHud && <TutorialToast toast={snapshot.toast} />}
+        {showHud && <TouchControls engineRef={engineRef} />}
 
         {phase === PHASE.TITLE && <TitleScreen onStart={start} />}
 
@@ -45,6 +55,8 @@ export default function App() {
         )}
 
         {phase === PHASE.DEFEAT && <DefeatOverlay onRestart={restart} onMenu={menu} />}
+
+        <div className="rotate-hint" aria-hidden="true">Rotate device · landscape recommended</div>
       </div>
     </div>
   );

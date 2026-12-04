@@ -1,6 +1,7 @@
 import { Entity } from './Entity.js';
 import { PALETTE } from '../constants.js';
 import { clamp, damp } from '../math.js';
+import { drawEngineer } from '../render/Characters.js';
 
 const BODY_RADIUS = 11;
 
@@ -142,48 +143,18 @@ export class Player extends Entity {
     ctx.ellipse(x, y + 12, 12, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // suit body
-    ctx.beginPath();
-    ctx.arc(x, y, BODY_RADIUS, 0, Math.PI * 2);
-    const body = ctx.createRadialGradient(x - 3, y - 4, 2, x, y, BODY_RADIUS);
-    body.addColorStop(0, '#123243');
-    body.addColorStop(1, '#050d14');
-    ctx.fillStyle = body;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = this.hitFlash > 0 ? PALETTE.crimson : PALETTE.cyan;
-    ctx.stroke();
-
-    // harness ring
-    ctx.beginPath();
-    ctx.arc(x, y, BODY_RADIUS - 4.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(157, 243, 255, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // core
-    ctx.beginPath();
-    ctx.arc(x, y, 3.4, 0, Math.PI * 2);
-    ctx.fillStyle = '#e8feff';
-    ctx.shadowColor = PALETTE.cyan;
-    ctx.shadowBlur = 14;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    // visor / facing indicator
-    const angle = Math.atan2(this.facing.y, this.facing.x);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.beginPath();
-    ctx.moveTo(6, 0);
-    ctx.lineTo(15.5, -4.6);
-    ctx.lineTo(15.5, 4.6);
-    ctx.closePath();
-    ctx.fillStyle = PALETTE.cyanSoft;
-    ctx.globalAlpha = alpha * 0.92;
-    ctx.fill();
-    ctx.restore();
+    // armoured temporal engineer
+    drawEngineer(ctx, {
+      x,
+      y,
+      facing: this.facing,
+      time,
+      walkPhase: this.walkPhase,
+      dashing: this.isDashing,
+      hit: this.hitFlash,
+      alpha,
+      mode: 'player',
+    });
 
     // dash charge ring
     if (this.dashCooldown > 0) {

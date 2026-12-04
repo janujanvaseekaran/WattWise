@@ -98,4 +98,22 @@ export class Input {
   endFrame() {
     this.pressed.clear();
   }
+
+  /* ------------------------------------------------- virtual (touch) input */
+
+  /** Hold or release an action from the on-screen controls. */
+  setVirtual(action, down) {
+    if (!action) return;
+    if (down) {
+      if (!this.held.has(action)) this.pressed.add(action);
+      this.held.add(action);
+    } else {
+      this.held.delete(action);
+    }
+  }
+
+  /** Fire a one-shot action from the on-screen controls. */
+  tap(action) {
+    if (action) this.pressed.add(action);
+  }
 }
